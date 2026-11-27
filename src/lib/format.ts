@@ -12,6 +12,32 @@ export function formatDuration(seconds: number): string {
   return `${minutes} min`;
 }
 
+const TIME_ZONE = "Europe/Helsinki";
+
+function helsinkiDayKey(date: Date): string {
+  return date.toLocaleDateString("en-CA", { timeZone: TIME_ZONE });
+}
+
+/** "21:00", "21:00 tomorrow" or "09:00 Mon", in Finnish time. */
+export function formatChangeTime(change: Date, now: Date): string {
+  const time = change.toLocaleTimeString("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" });
+  const today = helsinkiDayKey(now);
+  const tomorrow = helsinkiDayKey(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+  const day = helsinkiDayKey(change);
+  if (day === today) return time;
+  if (day === tomorrow) return `${time} tomorrow`;
+  const weekday = change.toLocaleDateString("en-GB", { timeZone: TIME_ZONE, weekday: "short" });
+  return `${time} ${weekday}`;
+}
+
+/** One line a person can act on: "Open until 21:00", "Closed, opens 09:00 tomorrow", "Hours unknown". */
+export function describeOpenStatus(isOpenNow: boolean | null, nextChange: string | null, now = new Date()): string {
+  if (isOpenNow === null) return "Hours unknown";
+  const change = nextChange ? new Date(nextChange) : null;
+  if (isOpenNow) return change ? `Open until ${formatChangeTime(change, now)}` : "Open now";
+  return change ? `Closed, opens ${formatChangeTime(change, now)}` : "Closed now";
+}
+
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",

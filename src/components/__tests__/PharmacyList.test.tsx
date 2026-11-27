@@ -12,6 +12,7 @@ const PHARMACY = {
   address: "Testikatu 1, 00100 Helsinki",
   openingHours: "Mo-Fr 08:00-18:00",
   isOpenNow: true,
+  nextChange: null,
   source: "overture" as const,
 };
 
@@ -68,8 +69,8 @@ describe("PharmacyList", () => {
       />,
     );
 
-    expect(screen.getByText("Testiapteekki").closest("li")).toHaveClass("bg-emerald-50");
-    expect(screen.getByText("Toinen apteekki").closest("li")).not.toHaveClass("bg-emerald-50");
+    expect(screen.getByText("Testiapteekki").closest("li")).toHaveAttribute("data-active", "true");
+    expect(screen.getByText("Toinen apteekki").closest("li")).not.toHaveAttribute("data-active");
   });
 
   it("shows an 'Open now' badge when isOpenNow is true", () => {

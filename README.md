@@ -5,7 +5,7 @@ each is open right now, and gives walking, cycling, or driving directions
 to any of them - warning you if one will have closed by the time you'd
 arrive.
 
-**Live demo:** https://pharmacy-finder-web.vercel.app
+**Live demo:** https://pharmacy-finder.robinkarlsson.fi
 
 ## How it works
 

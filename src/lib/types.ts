@@ -13,6 +13,15 @@ export interface Pharmacy extends PharmacyLocation {
   distanceMeters: number;
   /** Whether it's open right now. Null if opening hours are unknown. */
   isOpenNow: boolean | null;
+  /** ISO time when the open/closed state next changes. Null if unknown. */
+  nextChange: string | null;
+}
+
+/** Shared with the client: every pharmacy as a bare point, for the overview map. */
+export interface PharmacyPoints {
+  count: number;
+  /** [lat, lon] pairs. */
+  points: [number, number][];
 }
 
 export interface PharmacySearchResult {

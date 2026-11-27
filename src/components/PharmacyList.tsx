@@ -1,22 +1,17 @@
-import { formatDistance } from "@/lib/format";
+import { useEffect, useRef, type ReactNode } from "react";
+import { describeOpenStatus, formatDistance } from "@/lib/format";
 import type { Pharmacy } from "@/lib/types";
 
-function OpenStatusBadge({ isOpenNow }: { isOpenNow: boolean | null }) {
-  if (isOpenNow === null) {
-    return (
-      <span className="inline-block rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-        Hours unknown
-      </span>
-    );
-  }
-
-  return isOpenNow ? (
-    <span className="inline-block rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-950 dark:text-green-400">
-      Open now
-    </span>
-  ) : (
-    <span className="inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-950 dark:text-red-400">
-      Closed now
+function OpenStatus({ pharmacy }: { pharmacy: Pharmacy }) {
+  const text = describeOpenStatus(pharmacy.isOpenNow, pharmacy.nextChange ?? null);
+  const tone =
+    pharmacy.isOpenNow === null ? "text-mute" : pharmacy.isOpenNow ? "text-pharma" : "text-warn";
+  const dot =
+    pharmacy.isOpenNow === null ? "bg-line" : pharmacy.isOpenNow ? "bg-pharma" : "bg-warn";
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-[15px] font-semibold ${tone}`}>
+      <span className={`inline-block h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+      {text}
     </span>
   );
 }
@@ -26,53 +21,70 @@ export function PharmacyList({
   onDirections,
   loadingDirectionsId,
   activePharmacyId,
+  renderDetails,
 }: {
   pharmacies: Pharmacy[];
   onDirections: (pharmacy: Pharmacy) => void;
   loadingDirectionsId: string | null;
   activePharmacyId?: string | null;
+  /** Shown under the active pharmacy's row, e.g. its directions. */
+  renderDetails?: (pharmacy: Pharmacy) => ReactNode;
 }) {
+  // Directions can be opened from a map pin; bring that row into view in the list.
+  const activeRowRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    activeRowRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [activePharmacyId]);
+
   if (pharmacies.length === 0) {
     return (
-      <p className="text-sm text-gray-600 dark:text-gray-400" role="status">
+      <p className="text-[15px] text-mute" role="status">
         No pharmacies found nearby. Try again from a different location.
       </p>
     );
   }
 
   return (
-    <ul className="divide-y divide-gray-200 rounded-lg border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
-      {pharmacies.map((pharmacy) => (
-        <li
-          key={pharmacy.id}
-          className={`flex items-center justify-between gap-4 p-4 ${
-            activePharmacyId === pharmacy.id ? "bg-emerald-50 dark:bg-emerald-950" : ""
-          }`}
-        >
-          <div>
-            <div className="flex items-center gap-2">
-              <p className="font-medium text-gray-900 dark:text-gray-100">{pharmacy.name}</p>
-              <OpenStatusBadge isOpenNow={pharmacy.isOpenNow} />
+    <ol className="divide-y divide-line border-y border-line">
+      {pharmacies.map((pharmacy, index) => {
+        const isActive = activePharmacyId === pharmacy.id;
+        return (
+          <li key={pharmacy.id} ref={isActive ? activeRowRef : undefined} className="scroll-mt-4 py-4" data-active={isActive || undefined}>
+            <div className="grid grid-cols-[2rem_1fr_auto] gap-x-3">
+              <span
+                className={`mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-white ${
+                  isActive ? "bg-ink" : "bg-pharma"
+                }`}
+                aria-hidden="true"
+              >
+                {index + 1}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[17px] font-bold leading-snug text-ink">{pharmacy.name}</p>
+                {pharmacy.address && <p className="text-[15px] text-mute">{pharmacy.address}</p>}
+                <p className="mt-1.5">
+                  <OpenStatus pharmacy={pharmacy} />
+                </p>
+              </div>
+              <div className="flex flex-col items-end justify-between gap-2">
+                <span className="text-[17px] font-bold tabular-nums text-ink">{formatDistance(pharmacy.distanceMeters)}</span>
+                <button
+                  type="button"
+                  onClick={() => onDirections(pharmacy)}
+                  disabled={loadingDirectionsId === pharmacy.id}
+                  aria-expanded={isActive}
+                  className={`rounded-md px-3 py-1.5 text-[15px] font-semibold disabled:opacity-60 ${
+                    isActive ? "bg-ink text-white" : "border border-pharma text-pharma hover:bg-pharma-soft"
+                  }`}
+                >
+                  {loadingDirectionsId === pharmacy.id ? "Loading…" : "Directions"}
+                </button>
+              </div>
             </div>
-            {pharmacy.address && (
-              <p className="text-sm text-gray-500 dark:text-gray-400">{pharmacy.address}</p>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-              {formatDistance(pharmacy.distanceMeters)}
-            </span>
-            <button
-              type="button"
-              onClick={() => onDirections(pharmacy)}
-              disabled={loadingDirectionsId === pharmacy.id}
-              className="rounded-md border border-emerald-600 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-60 dark:border-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-950"
-            >
-              {loadingDirectionsId === pharmacy.id ? "Loading…" : "Directions"}
-            </button>
-          </div>
-        </li>
-      ))}
-    </ul>
+            {isActive && renderDetails?.(pharmacy)}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

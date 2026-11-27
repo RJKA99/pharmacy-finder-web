@@ -1,7 +1,7 @@
 import pharmacyDataset from "@/data/pharmacies.json";
 import { haversineDistanceMeters } from "./geo";
-import { isOpenAt } from "./openingHours";
-import type { Pharmacy, PharmacyLocation, PharmacySearchResult } from "./types";
+import { isOpenAt, nextChangeAfter } from "./openingHours";
+import type { Pharmacy, PharmacyLocation, PharmacyPoints, PharmacySearchResult } from "./types";
 
 const FALLBACK_NAME = "Apteekki";
 
@@ -56,11 +56,21 @@ function getDedupedDataset(): PharmacyLocation[] {
 }
 
 function withDistance(location: PharmacyLocation, origin: { lat: number; lon: number }): Pharmacy {
+  const now = new Date();
   return {
     ...location,
     distanceMeters: Math.round(haversineDistanceMeters(origin, location)),
-    isOpenNow: isOpenAt(location.openingHours, location, new Date()),
+    isOpenNow: isOpenAt(location.openingHours, location, now),
+    nextChange: nextChangeAfter(location.openingHours, location, now)?.toISOString() ?? null,
   };
+}
+
+/** Every pharmacy as a bare [lat, lon] point (4 decimals, about 10 m), for the overview map. */
+export function allPharmacyPoints(): PharmacyPoints {
+  const points = getDedupedDataset().map(
+    (location) => [Number(location.lat.toFixed(4)), Number(location.lon.toFixed(4))] as [number, number],
+  );
+  return { count: points.length, points };
 }
 
 /** Looks up a pharmacy by id in the bundled dataset - used to constrain the

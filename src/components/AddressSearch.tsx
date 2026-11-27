@@ -18,6 +18,9 @@ export function AddressSearch({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
+  // Picking a result writes its label into the box; that must not start a new search
+  // and reopen the dropdown over what the user just chose.
+  const skipNextSearchRef = useRef(false);
 
   function closeResults() {
     setResults([]);
@@ -34,6 +37,7 @@ export function AddressSearch({
 
   function pick(result: GeocodeResult) {
     onPick({ lat: result.lat, lon: result.lon });
+    skipNextSearchRef.current = true;
     setQuery(result.label);
     closeResults();
   }
@@ -57,9 +61,10 @@ export function AddressSearch({
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setHighlightedIndex((index) => (index - 1 + results.length) % results.length);
-    } else if (event.key === "Enter" && highlightedIndex >= 0) {
+    } else if (event.key === "Enter") {
+      // Enter with nothing highlighted takes the top match, as most search boxes do.
       event.preventDefault();
-      pick(results[highlightedIndex]);
+      pick(results[highlightedIndex >= 0 ? highlightedIndex : 0]);
     }
   }
 
@@ -76,6 +81,10 @@ export function AddressSearch({
   }, []);
 
   useEffect(() => {
+    if (skipNextSearchRef.current) {
+      skipNextSearchRef.current = false;
+      return;
+    }
     if (query.trim().length < MIN_QUERY_LENGTH) {
       return;
     }
@@ -127,13 +136,13 @@ export function AddressSearch({
         value={query}
         onChange={(event) => handleChange(event.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Search for a starting address…"
+        placeholder="Address or place, e.g. Kamppi"
         autoComplete="off"
         role="combobox"
         aria-expanded={results.length > 0}
         aria-controls="address-search-results"
         aria-activedescendant={highlightedIndex >= 0 ? `address-search-option-${highlightedIndex}` : undefined}
-        className="w-full rounded-lg border border-gray-300 px-3 py-2 pr-8 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+        className="w-full rounded-md border border-line bg-white px-3 py-2.5 pr-9 text-base text-ink placeholder:text-mute/80 focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
       />
 
       {query.length > 0 && (
@@ -141,18 +150,18 @@ export function AddressSearch({
           type="button"
           onClick={handleClear}
           aria-label="Clear search"
-          className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+          className="absolute right-2.5 top-[1.4rem] -translate-y-1/2 text-mute hover:text-ink"
         >
           ✕
         </button>
       )}
 
       {status === "loading" && (
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Searching…</p>
+        <p className="mt-1 text-sm text-mute">Searching…</p>
       )}
 
       {status === "error" && (
-        <p className="mt-1 text-sm text-red-600 dark:text-red-400">
+        <p className="mt-1 text-sm text-warn">
           Address search failed. Please try again.
         </p>
       )}
@@ -161,7 +170,7 @@ export function AddressSearch({
         <ul
           id="address-search-results"
           role="listbox"
-          className="absolute z-10 mt-1 w-full rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900"
+          className="absolute z-[1100] mt-1 w-full overflow-hidden rounded-md border border-line bg-white shadow-lg"
         >
           {results.map((result, index) => (
             <li key={`${result.lat},${result.lon}`} role="presentation">
@@ -172,10 +181,8 @@ export function AddressSearch({
                 aria-selected={index === highlightedIndex}
                 onClick={() => pick(result)}
                 onMouseEnter={() => setHighlightedIndex(index)}
-                className={`w-full px-3 py-2 text-left text-sm ${
-                  index === highlightedIndex
-                    ? "bg-gray-100 dark:bg-gray-800"
-                    : "hover:bg-gray-50 dark:hover:bg-gray-800"
+                className={`w-full px-3 py-2.5 text-left text-[15px] ${
+                  index === highlightedIndex ? "bg-pharma-soft" : "hover:bg-paper"
                 }`}
               >
                 {result.label}

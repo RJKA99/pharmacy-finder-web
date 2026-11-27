@@ -20,20 +20,20 @@ export function DirectionsPanel({
   const selected = directions[mode];
 
   return (
-    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950">
+    <section className="mt-4 ml-[2.75rem] rounded-md bg-pharma-soft p-4" aria-label={`Directions to ${pharmacyName}`}>
       <div className="flex items-start justify-between gap-4">
-        <p className="font-medium text-gray-900 dark:text-gray-100">Directions to {pharmacyName}</p>
+        <p className="font-bold text-ink">Directions to {pharmacyName}</p>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close directions"
-          className="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+          className="text-[15px] font-semibold text-mute underline underline-offset-2 hover:text-ink"
         >
-          ✕
+          Close
         </button>
       </div>
 
-      <div className="mt-3 flex gap-2" role="tablist" aria-label="Travel mode">
+      <div className="mt-3 grid grid-cols-3 gap-2" role="tablist" aria-label="Travel mode">
         {TRAVEL_MODES.map((candidateMode) => {
           const result = directions[candidateMode];
           const isSelected = mode === candidateMode;
@@ -45,19 +45,16 @@ export function DirectionsPanel({
               aria-selected={isSelected}
               disabled={!result}
               onClick={() => onModeChange(candidateMode)}
-              className={`flex-1 rounded-md border px-2 py-1.5 text-left text-xs disabled:cursor-not-allowed disabled:opacity-50 ${
-                isSelected
-                  ? "border-emerald-600 bg-emerald-100 dark:border-emerald-500 dark:bg-emerald-900"
-                  : "border-gray-300 bg-white hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
+              className={`rounded-md px-2.5 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50 ${
+                isSelected ? "bg-ink text-white" : "bg-white text-ink hover:bg-paper"
               }`}
             >
-              <span className="block font-medium text-gray-900 dark:text-gray-100">
-                {MODE_LABELS[candidateMode]}
+              <span className="block text-sm font-semibold">{MODE_LABELS[candidateMode]}</span>
+              <span className="block text-[17px] font-bold tabular-nums">
+                {result ? formatDuration(result.durationSeconds) : "–"}
               </span>
-              <span className="block text-gray-500 dark:text-gray-400">
-                {result
-                  ? `${formatDistance(result.distanceMeters)} · ${formatDuration(result.durationSeconds)}`
-                  : "Unavailable"}
+              <span className={`block text-sm ${isSelected ? "text-white/75" : "text-mute"}`}>
+                {result ? formatDistance(result.distanceMeters) : "Unavailable"}
               </span>
             </button>
           );
@@ -67,32 +64,29 @@ export function DirectionsPanel({
       {selected ? (
         <>
           {selected.isOpenOnArrival === false && (
-            <p
-              role="alert"
-              className="mt-3 rounded-md bg-amber-100 px-3 py-2 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-            >
+            <p role="alert" className="mt-3 rounded-md bg-warn-soft px-3 py-2 text-[15px] font-semibold text-warn">
               Heads up: this pharmacy may be closed by the time you arrive.
             </p>
           )}
 
           {selected.steps.length > 0 && (
-            <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-gray-700 dark:text-gray-300">
-              {selected.steps.map((step, index) => (
-                <li key={index}>
-                  {step.instruction}{" "}
-                  <span className="text-gray-500 dark:text-gray-500">
-                    ({formatDistance(step.distanceMeters)})
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <details className="mt-3 text-[15px]">
+              <summary className="cursor-pointer font-semibold text-ink">
+                {selected.steps.length === 1 ? "Show 1 step" : `Show ${selected.steps.length} steps`}
+              </summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-ink">
+                {selected.steps.map((step, index) => (
+                  <li key={index}>
+                    {step.instruction} <span className="text-mute">({formatDistance(step.distanceMeters)})</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
           )}
         </>
       ) : (
-        <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
-          {MODE_LABELS[mode]} directions aren&apos;t available right now.
-        </p>
+        <p className="mt-3 text-[15px] text-mute">{MODE_LABELS[mode]} directions aren&apos;t available right now.</p>
       )}
-    </div>
+    </section>
   );
 }

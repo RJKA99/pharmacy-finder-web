@@ -1,26 +1,53 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-lexend), ui-sans-serif, system-ui, sans-serif;
+  --color-paper: #f6f7f5;
+  --color-ink: #15211c;
+  --color-mute: #56635d;
+  --color-line: #dde3df;
+  --color-pharma: #0c6a4a;
+  --color-pharma-soft: #e3f0e9;
+  --color-warn: #96380f;
+  --color-warn-soft: #fbe9dd;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* Map: quiet the OSM tiles so the pharmacy marks carry the colour. */
+.pf-tiles {
+  filter: grayscale(0.85) brightness(1.04) contrast(0.92);
+}
+
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: #e8ebe8;
+}
+
+/* Numbered result pins, matching the numbers in the list. */
+.pf-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--color-pharma);
+  color: #fff;
+  font: 700 14px/1 var(--font-sans);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgb(21 33 28 / 0.35);
+}
+
+.pf-pin--active {
+  background: var(--color-ink);
+  transform: scale(1.15);
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 8px;
 }

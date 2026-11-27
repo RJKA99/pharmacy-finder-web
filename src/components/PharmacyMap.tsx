@@ -3,8 +3,8 @@
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import type * as Leaflet from "leaflet";
-import { escapeHtml } from "@/lib/format";
-import type { Pharmacy } from "@/lib/types";
+import { describeOpenStatus, escapeHtml } from "@/lib/format";
+import type { Pharmacy, PharmacyPoints } from "@/lib/types";
 
 interface PharmacyMapProps {
   /** The chosen starting point, or null before the user has picked one. */
@@ -16,44 +16,41 @@ interface PharmacyMapProps {
   onSelectPharmacy: (pharmacyId: string) => void;
 }
 
-/** Shown before the user has picked a starting point - roughly centers Finland. */
-const DEFAULT_CENTER: [number, number] = [64.5, 26.0];
-const DEFAULT_ZOOM = 5;
-const ORIGIN_ZOOM = 14;
+/** Mainland Finland plus Åland, so the first view is Finland and not its neighbours. */
+const FINLAND_BOUNDS: [[number, number], [number, number]] = [
+  [59.7, 19.4],
+  [70.1, 31.6],
+];
+
+const PHARMA = "#0c6a4a";
+const INK = "#15211c";
 
 const ORIGIN_MARKER_STYLE = {
-  radius: 10,
-  color: "#047857",
-  weight: 2,
-  fillColor: "#10b981",
+  radius: 8,
+  color: "#ffffff",
+  weight: 3,
+  fillColor: INK,
   fillOpacity: 1,
 };
 
-const ACTIVE_PHARMACY_MARKER_STYLE = {
-  radius: 10,
-  color: "#9a3412",
-  weight: 2,
-  fillColor: "#f97316",
-  fillOpacity: 1,
+const OVERVIEW_DOT_STYLE = {
+  radius: 2.5,
+  stroke: false,
+  fillColor: PHARMA,
+  fillOpacity: 0.55,
+  interactive: false,
 };
 
 const DIRECTIONS_BUTTON_CLASS = "pharmacy-popup-directions";
 
-function buildOpenStatusHtml(isOpenNow: boolean | null): string {
-  if (isOpenNow === null) {
-    return `<span class="inline-block rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">Hours unknown</span>`;
-  }
-  return isOpenNow
-    ? `<span class="inline-block rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Open now</span>`
-    : `<span class="inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">Closed now</span>`;
-}
-
 function buildPopupHtml(pharmacy: Pharmacy): string {
+  const status = describeOpenStatus(pharmacy.isOpenNow, pharmacy.nextChange ?? null);
   return `
-    <div class="text-sm">
-      <p class="font-medium text-gray-900">${escapeHtml(pharmacy.name)}</p>
-      <div class="mt-1">${buildOpenStatusHtml(pharmacy.isOpenNow)}</div>
-      <button type="button" class="${DIRECTIONS_BUTTON_CLASS} mt-2 rounded-md border border-emerald-600 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50" data-pharmacy-id="${escapeHtml(pharmacy.id)}">
+    <div style="font-size:15px;line-height:1.35">
+      <p style="margin:0;font-weight:700;color:${INK}">${escapeHtml(pharmacy.name)}</p>
+      <p style="margin:4px 0 0;color:#56635d">${escapeHtml(status)}</p>
+      <button type="button" class="${DIRECTIONS_BUTTON_CLASS}" data-pharmacy-id="${escapeHtml(pharmacy.id)}"
+        style="margin-top:8px;border:1px solid ${PHARMA};color:${PHARMA};background:#fff;border-radius:6px;padding:4px 10px;font:600 14px var(--font-sans);cursor:pointer">
         Directions
       </button>
     </div>
@@ -72,7 +69,7 @@ export function PharmacyMap({
   const mapRef = useRef<Leaflet.Map | null>(null);
   const originMarkerRef = useRef<Leaflet.CircleMarker | null>(null);
   const pharmacyLayerRef = useRef<Leaflet.LayerGroup | null>(null);
-  const routeLayerRef = useRef<Leaflet.Polyline | null>(null);
+  const routeLayerRef = useRef<Leaflet.LayerGroup | null>(null);
   const onOriginPickRef = useRef(onOriginPick);
   const onSelectPharmacyRef = useRef(onSelectPharmacy);
   useEffect(() => {
@@ -91,19 +88,29 @@ export function PharmacyMap({
     import("leaflet").then((L) => {
       if (cancelled || !containerRef.current) return;
 
-      L.Icon.Default.mergeOptions({
-        iconUrl: "/leaflet/marker-icon.png",
-        iconRetinaUrl: "/leaflet/marker-icon-2x.png",
-        shadowUrl: "/leaflet/marker-shadow.png",
-      });
-
-      const map = L.map(containerRef.current).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+      // Canvas draws the ~900 overview dots far faster than one SVG node each.
+      const map = L.map(containerRef.current, { preferCanvas: true, zoomSnap: 0.25, minZoom: 4 });
+      map.fitBounds(FINLAND_BOUNDS);
       mapRef.current = map;
 
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
+        className: "pf-tiles",
       }).addTo(map);
+
+      // Every pharmacy as a small dot, so the map shows the data before any search.
+      fetch("/api/pharmacies/all")
+        .then((response) => (response.ok ? (response.json() as Promise<PharmacyPoints>) : null))
+        .then((data) => {
+          if (!data || cancelled) return;
+          const dots = L.layerGroup();
+          for (const [lat, lon] of data.points) L.circleMarker([lat, lon], OVERVIEW_DOT_STYLE).addTo(dots);
+          dots.addTo(map);
+        })
+        .catch(() => {
+          // The overview is decoration; search still works without it.
+        });
 
       pharmacyLayerRef.current = L.layerGroup().addTo(map);
 
@@ -116,7 +123,10 @@ export function PharmacyMap({
       map.getContainer().addEventListener("click", (event) => {
         const button = (event.target as HTMLElement).closest(`.${DIRECTIONS_BUTTON_CLASS}`);
         const pharmacyId = button instanceof HTMLElement ? button.dataset.pharmacyId : undefined;
-        if (pharmacyId) onSelectPharmacyRef.current(pharmacyId);
+        if (pharmacyId) {
+          map.closePopup();
+          onSelectPharmacyRef.current(pharmacyId);
+        }
       });
     });
 
@@ -127,7 +137,7 @@ export function PharmacyMap({
     };
   }, []);
 
-  // Place/move the origin marker and zoom in once a starting point is set.
+  // Place/move the origin marker.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !origin) return;
@@ -140,28 +150,41 @@ export function PharmacyMap({
           .bindTooltip("Starting point")
           .addTo(map);
       }
-      map.setView([origin.lat, origin.lon], Math.max(map.getZoom(), ORIGIN_ZOOM));
     });
   }, [origin]);
 
-  // Redraw pharmacy markers when the result list or the active pharmacy
-  // (highlighted in a different color) changes.
+  // Numbered pins for the results, and a view that fits the start and all of them -
+  // in the countryside the nearest five can be tens of kilometres apart.
   useEffect(() => {
+    const map = mapRef.current;
     const layer = pharmacyLayerRef.current;
-    if (!layer) return;
+    if (!map || !layer) return;
     import("leaflet").then((L) => {
       layer.clearLayers();
-      for (const pharmacy of pharmacies) {
-        const marker =
-          pharmacy.id === activePharmacyId
-            ? L.circleMarker([pharmacy.lat, pharmacy.lon], ACTIVE_PHARMACY_MARKER_STYLE)
-            : L.marker([pharmacy.lat, pharmacy.lon]);
-        marker.bindPopup(buildPopupHtml(pharmacy)).addTo(layer);
+      pharmacies.forEach((pharmacy, index) => {
+        const isActive = pharmacy.id === activePharmacyId;
+        const icon = L.divIcon({
+          className: "",
+          html: `<span class="pf-pin${isActive ? " pf-pin--active" : ""}">${index + 1}</span>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+          popupAnchor: [0, -14],
+        });
+        L.marker([pharmacy.lat, pharmacy.lon], { icon, zIndexOffset: isActive ? 1000 : 0, title: pharmacy.name })
+          .bindPopup(buildPopupHtml(pharmacy))
+          .addTo(layer);
+      });
+
+      if (pharmacies.length > 0 && origin && !routeLayerRef.current) {
+        const bounds = L.latLngBounds([[origin.lat, origin.lon], ...pharmacies.map((p) => [p.lat, p.lon] as [number, number])]);
+        map.fitBounds(bounds, { padding: [48, 48], maxZoom: 16 });
       }
     });
+    // origin is read for fitting only; pins redraw on results/active changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pharmacies, activePharmacyId]);
 
-  // Draw (or clear) the walking-directions polyline.
+  // Draw (or clear) the route, with a white casing so it reads on any tile.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -173,9 +196,12 @@ export function PharmacyMap({
       }
 
       if (routeCoordinates && routeCoordinates.length > 0) {
-        const polyline = L.polyline(routeCoordinates, { color: "#059669", weight: 4 }).addTo(map);
-        routeLayerRef.current = polyline;
-        map.fitBounds(polyline.getBounds(), { padding: [32, 32] });
+        const group = L.layerGroup([
+          L.polyline(routeCoordinates, { color: "#ffffff", weight: 9, opacity: 0.9, interactive: false }),
+          L.polyline(routeCoordinates, { color: INK, weight: 5, interactive: false }),
+        ]).addTo(map);
+        routeLayerRef.current = group;
+        map.fitBounds(L.latLngBounds(routeCoordinates), { padding: [48, 48], maxZoom: 17 });
       }
     });
   }, [routeCoordinates]);
@@ -184,8 +210,8 @@ export function PharmacyMap({
     <div
       ref={containerRef}
       role="application"
-      aria-label="Map showing nearby pharmacies - click anywhere to set your starting point"
-      className="h-80 w-full rounded-lg border border-gray-200 dark:border-gray-700"
+      aria-label="Map showing pharmacies in Finland - click anywhere to set your starting point"
+      className="absolute inset-0"
     />
   );
 }

@@ -20,6 +20,7 @@ const SAMPLE_RESULT: PharmacySearchResult = {
       address: "Testikatu 1, 00100 Helsinki",
       openingHours: "Mo-Fr 08:00-18:00",
       isOpenNow: true,
+      nextChange: null,
       source: "overture",
     },
   ],

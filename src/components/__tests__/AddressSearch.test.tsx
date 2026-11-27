@@ -177,4 +177,46 @@ describe("AddressSearch", () => {
     expect(screen.queryByRole("option", { name: "Stale" })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Fresh" })).toBeInTheDocument();
   });
+
+  it("does not search again or reopen the list after a result is picked", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        results: [{ label: "Mannerheimintie 5, Helsinki, Finland", lat: 60.17, lon: 24.94 }],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AddressSearch onPick={vi.fn()} />);
+    await userEvent.type(screen.getByRole("combobox"), "Mannerheimintie");
+    await userEvent.click(await screen.findByRole("option", { name: /mannerheimintie 5/i }));
+    const callsAfterPick = fetchMock.mock.calls.length;
+
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(fetchMock.mock.calls.length).toBe(callsAfterPick);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("picks the top result on Enter when nothing is highlighted", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [
+            { label: "Kamppi, Helsinki", lat: 60.168, lon: 24.931 },
+            { label: "Kampinkuja, Helsinki", lat: 60.169, lon: 24.93 },
+          ],
+        }),
+      }),
+    );
+    const onPick = vi.fn();
+
+    render(<AddressSearch onPick={onPick} />);
+    await userEvent.type(screen.getByRole("combobox"), "Kamppi");
+    await screen.findByRole("option", { name: /kamppi, helsinki/i });
+    await userEvent.keyboard("{Enter}");
+
+    expect(onPick).toHaveBeenCalledWith({ lat: 60.168, lon: 24.931 });
+  });
 });
